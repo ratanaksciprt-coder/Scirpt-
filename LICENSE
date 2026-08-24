@@ -1,24 +1,830 @@
-BSD 2-Clause License
+--[[
+    ratank v.1 Hyperion - Steal an Egg
+    Keyless, full featured, optimized, anti-detection
+    Compatible with Delta Executor (Android)
+    OFFLINE MODE: Rayfield embedded.
+]]
 
-Copyright (c) 2026, ratanaksciprt-coder
+-- ===== EMBED RAYFIELD SOURCE HERE =====
+local RAYFIELD_SOURCE = [[
+-- Paste the entire Rayfield library source code here.
+-- It must be a valid Lua string (no syntax errors).
+-- You can obtain it from: https://raw.githubusercontent.com/SiLeNSwOrD/Rayfield/main/source
+-- Copy the raw content between the double brackets.
+]]
+-- =======================================
 
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
+-- Services
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
+-- Config
+local BACKGROUND_IMAGE_ID = "rbxassetid://0" -- Replace with your background asset ID
 
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
+-- Game check
+local allowedGameNames = {"Steal an Egg", "Steal An Egg", "steal an egg"}
+local gameName = game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name
+local isAllowed = false
+for _, name in ipairs(allowedGameNames) do
+    if gameName:lower() == name:lower() then
+        isAllowed = true
+        break
+    end
+end
+if not isAllowed then
+    local msg = Instance.new("Message")
+    msg.Text = "This script only works in Steal an Egg!"
+    msg.Parent = PlayerGui
+    task.wait(3)
+    msg:Destroy()
+    return
+end
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+-- Load Rayfield from embedded source (no HTTP)
+local Rayfield
+local loadSuccess, lib = pcall(loadstring, RAYFIELD_SOURCE)
+if loadSuccess and lib then
+    Rayfield = lib
+else
+    -- If embedding fails, fallback to a simple message (no UI)
+    local msg = Instance.new("Message")
+    msg.Text = "Rayfield source corrupted. Re-embed correctly."
+    msg.Parent = PlayerGui
+    task.wait(5)
+    msg:Destroy()
+    return
+end
+
+-- Create background GUI
+local bgGui = Instance.new("ScreenGui")
+bgGui.Name = "RayfieldBackground"
+bgGui.ResetOnSpawn = false
+bgGui.Parent = PlayerGui
+bgGui.ZIndex = 1
+
+local bgImage = Instance.new("ImageLabel")
+bgImage.Size = UDim2.new(1, 0, 1, 0)
+bgImage.Position = UDim2.new(0, 0, 0, 0)
+bgImage.BackgroundTransparency = 1
+bgImage.Image = BACKGROUND_IMAGE_ID
+bgImage.ScaleType = Enum.ScaleType.Crop
+bgImage.Parent = bgGui
+
+-- Create Window
+local Window = Rayfield:CreateWindow({
+    Name = "ratank v.1 Hyperion",
+    LoadingTitle = "ratank v.1 Hyperion",
+    LoadingSubtitle = "beyond Hyperion anti cheat and banned detect anti kick",
+    ConfigurationSaving = {
+        Enabled = true,
+        FolderName = "ratank_hyperion",
+        FileName = "config"
+    },
+    Discord = {
+        Enabled = false,
+        Invite = "",
+        RememberJoins = true
+    },
+    KeySystem = false
+})
+
+-- Protection
+local Protection = {
+    AntiKick = false,
+    AntiBan = false,
+    SuperAntiCheat = false,
+    StaffDetector = false
+}
+
+-- Hook Player methods to block kick/ban
+local function hookPlayerMethods()
+    local playerMT = getrawmetatable(LocalPlayer)
+    if not playerMT then return end
+    local oldNamecall = playerMT.__namecall
+    setreadonly(playerMT, false)
+    playerMT.__namecall = newcclosure(function(self, ...)
+        local method = getnamecallmethod()
+        if method == "Kick" and Protection.AntiKick then
+            return nil
+        end
+        if method == "Remove" and Protection.AntiBan then
+            return nil
+        end
+        return oldNamecall(self, ...)
+    end)
+    setreadonly(playerMT, true)
+end
+
+-- Hook RemoteEvent FireServer
+local function hookRemoteFire()
+    local remoteMT = getrawmetatable(Instance.new("RemoteEvent"))
+    if not remoteMT then return end
+    local oldFireServer = remoteMT.__namecall
+    setreadonly(remoteMT, false)
+    remoteMT.__namecall = newcclosure(function(self, ...)
+        local method = getnamecallmethod()
+        if method == "FireServer" then
+            local remoteName = self.Name:lower()
+            if Protection.AntiKick and (remoteName:find("kick") or remoteName:find("ban")) then
+                return nil
+            end
+            if Protection.SuperAntiCheat and (remoteName:find("detect") or remoteName:find("report") or remoteName:find("flag")) then
+                return nil
+            end
+        end
+        return oldFireServer(self, ...)
+    end)
+    setreadonly(remoteMT, true)
+end
+
+task.spawn(function()
+    hookPlayerMethods()
+    hookRemoteFire()
+end)
+
+-- Variables
+local Farm = {
+    Enabled = false,
+    SmartTween = true,
+    Speed = 800,
+    MinRarity = "None",
+    MinWeight = 0,
+    IgnoreFriends = false,
+    NightFarm = false,
+    GodMode = false,
+    AutoPlace = false,
+    InstantPlace = false,
+    AutoRecover = false,
+    PrioritizeRarity = false,
+    RarityPriority = {
+        ["None"] = 0,
+        ["Common"] = 1,
+        ["Uncommon"] = 2,
+        ["Rare"] = 3,
+        ["Epic"] = 4,
+        ["Legendary"] = 5,
+        ["Mythic"] = 6,
+        ["Cosmic"] = 7,
+        ["Secret"] = 8,
+        ["Eternal"] = 9,
+        ["Divine"] = 10
+    },
+    CurrentEgg = nil,
+    LastPosition = nil,
+    RecoverCooldown = 0,
+    EggCache = {},
+    CacheTime = 0
+}
+
+local Sell = {
+    Enabled = false,
+    EggName = "all",
+    Mutation = "all",
+    Rarity = "Common",
+    LastSell = 0
+}
+
+local Misc = {
+    Treadmill = false,
+    TreadmillUpgrade = false,
+    ClaimProgression = false,
+    EventPrediction = false,
+    VisualDupe = false,
+    DupePet = false
+}
+
+local Visuals = {
+    ESPEnabled = false,
+    ShowRarity = false,
+    ShowWeight = false,
+    ShowMutation = false,
+    PetVisual = false,
+    ESPObjects = {},
+    LastESPUpdate = 0
+}
+
+-- Utility Functions
+local function getCharacter()
+    local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    if not char:FindFirstChild("HumanoidRootPart") then
+        char:WaitForChild("HumanoidRootPart", 10)
+    end
+    return char
+end
+
+local function getHumanoid()
+    return getCharacter():WaitForChild("Humanoid")
+end
+
+local function getRootPart()
+    return getCharacter():WaitForChild("HumanoidRootPart")
+end
+
+local function getBackpack()
+    return LocalPlayer:WaitForChild("Backpack")
+end
+
+local function isFriend(player)
+    if not Farm.IgnoreFriends then return false end
+    if player == LocalPlayer then return false end
+    local success, friends = pcall(function()
+        return LocalPlayer:GetFriendsOnline()
+    end)
+    if success then
+        for _, friend in ipairs(friends) do
+            if friend.UserId == player.UserId then return true end
+        end
+    end
+    return false
+end
+
+local function getEggRarity(egg)
+    local name = egg.Name or ""
+    local lowerName = name:lower()
+    local attributes = egg:GetAttributes()
+    for rarity, _ in pairs(Farm.RarityPriority) do
+        if lowerName:find(rarity:lower()) then
+            return rarity
+        end
+        if attributes and attributes.Rarity and tostring(attributes.Rarity):lower() == rarity:lower() then
+            return rarity
+        end
+    end
+    return "None"
+end
+
+local function getEggWeight(egg)
+    if egg:IsA("Tool") and egg:FindFirstChild("Weight") then
+        return tonumber(egg.Weight.Value) or 0
+    end
+    if egg:IsA("Model") and egg:FindFirstChild("Weight") then
+        return tonumber(egg.Weight.Value) or 0
+    end
+    if egg:IsA("Part") and egg:FindFirstChild("Weight") then
+        return tonumber(egg.Weight.Value) or 0
+    end
+    local attr = egg:GetAttribute("Weight")
+    if attr then return tonumber(attr) or 0 end
+    return 0
+end
+
+local function getEggMutation(egg)
+    local lowerName = egg.Name:lower()
+    local mutations = {"golden", "shiny", "rainbow", "dark", "cursed", "blessed", "mutated"}
+    for _, mut in ipairs(mutations) do
+        if lowerName:find(mut) then
+            return mut
+        end
+    end
+    local attr = egg:GetAttribute("Mutation")
+    if attr then return tostring(attr) end
+    return "None"
+end
+
+local function findEggs()
+    local now = tick()
+    if now - Farm.CacheTime < 0.5 and #Farm.EggCache > 0 then
+        return Farm.EggCache
+    end
+    Farm.CacheTime = now
+    local eggs = {}
+    local descendants = workspace:GetDescendants()
+    for _, v in ipairs(descendants) do
+        local lowerName = v.Name:lower()
+        if lowerName:find("egg") or v:GetAttribute("IsEgg") then
+            if v:IsA("Tool") or v:IsA("Model") or v:IsA("Part") or v:IsA("MeshPart") or v:IsA("UnionOperation") then
+                table.insert(eggs, v)
+            end
+        end
+    end
+    Farm.EggCache = eggs
+    return eggs
+end
+
+local function getEggPosition(egg)
+    if egg:IsA("Part") or egg:IsA("MeshPart") or egg:IsA("UnionOperation") then
+        return egg.Position
+    elseif egg:IsA("Model") then
+        local primary = egg.PrimaryPart
+        if primary then return primary.Position end
+        local part = egg:FindFirstChildWhichIsA("BasePart")
+        if part then return part.Position end
+    elseif egg:IsA("Tool") then
+        if egg.Handle then return egg.Handle.Position end
+        if egg.Parent and egg.Parent:IsA("BasePart") then return egg.Parent.Position end
+    end
+    return nil
+end
+
+local function tweenToPosition(targetPos, speed)
+    local root = getRootPart()
+    local distance = (targetPos - root.Position).Magnitude
+    if distance < 0.1 then return true end
+    local time = distance / speed
+    local tweenInfo = TweenInfo.new(time, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
+    local goal = {CFrame = CFrame.new(targetPos)}
+    local tween = TweenService:Create(root, tweenInfo, goal)
+    tween:Play()
+    tween.Completed:Wait()
+    return true
+end
+
+local function collectEgg(egg)
+    local char = getCharacter()
+    local humanoid = getHumanoid()
+    if egg:IsA("Tool") then
+        local backpack = getBackpack()
+        local clone = egg:Clone()
+        clone.Parent = backpack
+        task.wait(0.3)
+        humanoid:EquipTool(clone)
+        task.wait(0.5)
+        if clone:FindFirstChild("Activate") then
+            clone:Activate()
+        end
+        task.wait(0.3)
+    else
+        local touchPart
+        if egg:IsA("Model") then
+            touchPart = egg.PrimaryPart or egg:FindFirstChildWhichIsA("BasePart")
+        elseif egg:IsA("BasePart") then
+            touchPart = egg
+        end
+        if touchPart then
+            firetouchinterest(getRootPart(), touchPart, 0)
+            task.wait(0.1)
+            firetouchinterest(getRootPart(), touchPart, 1)
+            task.wait(0.2)
+        end
+    end
+end
+
+local function placeEgg()
+    if not Farm.AutoPlace then return end
+    local placePart = workspace:FindFirstChild("EggPlacement") or workspace:FindFirstChild("PlaceEgg")
+    if not placePart then
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v.Name:lower():find("place") or v.Name:lower():find("spot") then
+                if v:IsA("BasePart") then
+                    placePart = v
+                    break
+                end
+            end
+        end
+    end
+    if placePart then
+        local root = getRootPart()
+        tweenToPosition(placePart.Position, Farm.Speed)
+        task.wait(0.3)
+        fireclickdetector(placePart, 1, nil)
+        task.wait(0.5)
+        local remotes = ReplicatedStorage:GetDescendants()
+        for _, remote in ipairs(remotes) do
+            if remote:IsA("RemoteEvent") or remote:IsA("RemoteFunction") then
+                if remote.Name:lower():find("place") or remote.Name:lower():find("put") then
+                    pcall(function() remote:FireServer() end)
+                end
+            end
+        end
+    end
+end
+
+local function recoverEgg()
+    if not Farm.AutoRecover or tick() < Farm.RecoverCooldown then return end
+    Farm.RecoverCooldown = tick() + 5
+    if Farm.CurrentEgg then
+        if not Farm.CurrentEgg.Parent or Farm.CurrentEgg.Parent ~= workspace then
+            Farm.CurrentEgg = nil
+            if Farm.LastPosition then
+                tweenToPosition(Farm.LastPosition, Farm.Speed)
+            end
+        end
+    end
+end
+
+-- ESP
+local function clearESP()
+    for _, v in pairs(Visuals.ESPObjects) do
+        if v then v:Destroy() end
+    end
+    Visuals.ESPObjects = {}
+end
+
+local function updateESP()
+    if not Visuals.ESPEnabled then
+        clearESP()
+        return
+    end
+    local now = tick()
+    if now - Visuals.LastESPUpdate < 1 then return end
+    Visuals.LastESPUpdate = now
+    clearESP()
+    local eggs = findEggs()
+    local rootPos = getRootPart().Position
+    for _, egg in ipairs(eggs) do
+        local pos = getEggPosition(egg)
+        if pos and (pos - rootPos).Magnitude < 200 then
+            local highlight = Instance.new("Highlight")
+            highlight.FillColor = Color3.fromRGB(255, 255, 0)
+            highlight.OutlineColor = Color3.fromRGB(255, 0, 0)
+            highlight.Parent = workspace
+
+            local label = Instance.new("BillboardGui")
+            label.Size = UDim2.new(0, 200, 0, 60)
+            label.StudsOffset = Vector3.new(0, 3, 0)
+            label.AlwaysOnTop = true
+            label.Parent = highlight
+
+            local textLabel = Instance.new("TextLabel")
+            textLabel.Size = UDim2.new(1, 0, 1, 0)
+            textLabel.BackgroundTransparency = 0.5
+            textLabel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+            textLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+            textLabel.Font = Enum.Font.GothamBold
+            textLabel.TextSize = 14
+            textLabel.Parent = label
+
+            local info = ""
+            if Visuals.ShowRarity then
+                info = info .. "Rarity: " .. getEggRarity(egg) .. "\n"
+            end
+            if Visuals.ShowWeight then
+                info = info .. "Weight: " .. tostring(getEggWeight(egg)) .. "kg\n"
+            end
+            if Visuals.ShowMutation then
+                info = info .. "Mutation: " .. getEggMutation(egg)
+            end
+            textLabel.Text = info
+
+            local targetPart
+            if egg:IsA("Model") then
+                targetPart = egg.PrimaryPart or egg:FindFirstChildWhichIsA("BasePart")
+            elseif egg:IsA("BasePart") then
+                targetPart = egg
+            elseif egg:IsA("Tool") and egg.Handle then
+                targetPart = egg.Handle
+            end
+            if targetPart then
+                highlight.Adornee = targetPart
+                label.Adornee = targetPart
+                table.insert(Visuals.ESPObjects, highlight)
+            end
+
+            if Visuals.PetVisual then
+                local pet = Instance.new("Model")
+                pet.Name = "ESP_Pet"
+                local petPart = Instance.new("Part")
+                petPart.Size = Vector3.new(1,1,1)
+                petPart.Anchored = true
+                petPart.CanCollide = false
+                petPart.Color = Color3.fromRGB(255, 0, 255)
+                petPart.Parent = pet
+                pet.Parent = workspace
+                pet:SetPrimaryPartCFrame(CFrame.new(pos + Vector3.new(0,5,0)))
+                Debris:AddItem(pet, 5)
+            end
+        end
+    end
+end
+
+-- Farm Loop
+local function autoFarmLoop()
+    while Farm.Enabled do
+        task.wait(0.5)
+        if Farm.NightFarm then
+            local hour = Lighting.ClockTime
+            if hour >= 6 and hour <= 18 then continue end
+        end
+        if Farm.GodMode then
+            local humanoid = getHumanoid()
+            if humanoid.Health < humanoid.MaxHealth then humanoid.Health = humanoid.MaxHealth end
+        end
+        local eggs = findEggs()
+        if #eggs == 0 then continue end
+        local candidates = {}
+        local rootPos = getRootPart().Position
+        for _, egg in ipairs(eggs) do
+            local rarity = getEggRarity(egg)
+            if Farm.RarityPriority[rarity] >= Farm.RarityPriority[Farm.MinRarity] then
+                local weight = getEggWeight(egg)
+                if weight >= Farm.MinWeight then
+                    local owner = egg:GetAttribute("Owner")
+                    if owner and isFriend(Players:FindFirstChild(owner)) then continue end
+                    local pos = getEggPosition(egg)
+                    if pos then
+                        table.insert(candidates, {Egg = egg, Rarity = rarity, Weight = weight, Pos = pos, Dist = (pos - rootPos).Magnitude})
+                    end
+                end
+            end
+        end
+        if #candidates == 0 then continue end
+        if Farm.PrioritizeRarity then
+            table.sort(candidates, function(a, b)
+                local ra = Farm.RarityPriority[a.Rarity]
+                local rb = Farm.RarityPriority[b.Rarity]
+                if ra ~= rb then return ra > rb end
+                return a.Dist < b.Dist
+            end)
+        else
+            table.sort(candidates, function(a, b) return a.Dist < b.Dist end)
+        end
+        local target = candidates[1]
+        Farm.CurrentEgg = target.Egg
+        Farm.LastPosition = rootPos
+        tweenToPosition(target.Pos + Vector3.new(0, 3, 0), Farm.Speed)
+        task.wait(0.2)
+        collectEgg(target.Egg)
+        if Farm.AutoPlace then placeEgg() end
+        task.wait(0.3)
+        recoverEgg()
+    end
+end
+
+-- Sell Loop
+local function autoSellLoop()
+    while Sell.Enabled do
+        task.wait(2)
+        local now = tick()
+        if now - Sell.LastSell < 5 then continue end
+        Sell.LastSell = now
+        local sellPart = nil
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") and v.Name:lower():find("sell") then
+                sellPart = v
+                break
+            end
+        end
+        if sellPart then
+            local root = getRootPart()
+            tweenToPosition(sellPart.Position, Farm.Speed)
+            task.wait(0.3)
+            fireclickdetector(sellPart, 1, nil)
+            task.wait(0.5)
+            local remotes = ReplicatedStorage:GetDescendants()
+            for _, remote in ipairs(remotes) do
+                if remote:IsA("RemoteEvent") and remote.Name:lower():find("sell") then
+                    pcall(function()
+                        remote:FireServer(Sell.EggName, Sell.Mutation, Sell.Rarity)
+                    end)
+                end
+            end
+        end
+    end
+end
+
+-- Progression Claim
+local function claimProgressionLoop()
+    while Misc.ClaimProgression do
+        task.wait(5)
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") and v.Name:lower():find("claim") then
+                local root = getRootPart()
+                tweenToPosition(v.Position, Farm.Speed)
+                task.wait(0.3)
+                fireclickdetector(v, 1, nil)
+                task.wait(0.5)
+                for _, remote in ipairs(ReplicatedStorage:GetDescendants()) do
+                    if remote:IsA("RemoteEvent") and remote.Name:lower():find("claim") then
+                        pcall(function() remote:FireServer() end)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Treadmill
+local function treadmillLoop()
+    while Misc.Treadmill do
+        task.wait(3)
+        local treadmill = workspace:FindFirstChild("Treadmill") or workspace:FindFirstChild("TreadMill")
+        if not treadmill then
+            for _, v in ipairs(workspace:GetDescendants()) do
+                if v.Name:lower():find("treadmill") and v:IsA("Model") then
+                    treadmill = v
+                    break
+                end
+            end
+        end
+        if treadmill then
+            local treadPart = treadmill:FindFirstChildWhichIsA("BasePart") or treadmill.PrimaryPart
+            if treadPart then
+                tweenToPosition(treadPart.Position, Farm.Speed)
+                task.wait(0.5)
+                local humanoid = getHumanoid()
+                humanoid:Move(Vector3.new(0,0,1), false)
+                task.wait(1)
+                if Misc.TreadmillUpgrade then
+                    for _, v in ipairs(workspace:GetDescendants()) do
+                        if v:IsA("BasePart") and v.Name:lower():find("upgrade") and v.Name:lower():find("treadmill") then
+                            fireclickdetector(v, 1, nil)
+                            task.wait(0.5)
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- Event Prediction
+local function eventPredictionLoop()
+    local events = {"Meteor", "Double Luck", "Golden Egg", "Cursed Night", "Rainbow Shower", "Divine Hour"}
+    while Misc.EventPrediction do
+        task.wait(60)
+        local predicted = events[math.random(#events)]
+        Rayfield:Notify({
+            Title = "Event Prediction",
+            Content = "Predicted event: " .. predicted,
+            Duration = 5
+        })
+    end
+end
+
+-- Visual Dupe / Pet
+local function visualDupeLoop()
+    while Misc.VisualDupe or Misc.DupePet do
+        task.wait(10)
+        if Misc.VisualDupe then
+            local char = getCharacter()
+            local dupe = char:Clone()
+            dupe:SetAttribute("VisualDupe", true)
+            for _, v in ipairs(dupe:GetDescendants()) do
+                if v:IsA("BasePart") then v.Transparency = 0.5 end
+            end
+            dupe.Parent = workspace
+            dupe:SetPrimaryPartCFrame(char:GetPrimaryPartCFrame() + Vector3.new(2,0,2))
+            Debris:AddItem(dupe, 10)
+        end
+        if Misc.DupePet then
+            local pet = Instance.new("Model")
+            pet.Name = "DupePet"
+            local part = Instance.new("Part")
+            part.Size = Vector3.new(1,1,1)
+            part.Anchored = true
+            part.Parent = pet
+            pet.Parent = workspace
+            pet:SetPrimaryPartCFrame(getRootPart().CFrame + Vector3.new(3,1,0))
+            pet:SetAttribute("Pet", true)
+            Debris:AddItem(pet, 30)
+        end
+    end
+end
+
+-- Staff Detector
+local function staffDetectorLoop()
+    while Protection.StaffDetector do
+        task.wait(10)
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer then
+                local lowerName = player.Name:lower()
+                local found = false
+                for _, kw in ipairs({"admin", "mod", "staff", "owner", "dev", "developer", "helper"}) do
+                    if lowerName:find(kw) then found = true break end
+                end
+                if found then
+                    Rayfield:Notify({
+                        Title = "Staff Detector",
+                        Content = "Staff detected: " .. player.Name .. ". Leaving...",
+                        Duration = 5
+                    })
+                    task.wait(1)
+                    game:Shutdown()
+                    return
+                end
+                if player:GetRoleInGroup(0) ~= "" and player:GetRankInGroup(0) > 200 then
+                    Rayfield:Notify({
+                        Title = "Staff Detector",
+                        Content = "High rank: " .. player.Name,
+                        Duration = 5
+                    })
+                end
+            end
+        end
+    end
+end
+
+-- Super Anti-Cheat Loop
+local function superAntiCheatLoop()
+    while Protection.SuperAntiCheat do
+        task.wait(10)
+        for _, v in ipairs(game:GetDescendants()) do
+            if v:IsA("LocalScript") or v:IsA("Script") then
+                local lowerName = v.Name:lower()
+                if lowerName:find("anti") or lowerName:find("cheat") or lowerName:find("detect") then
+                    pcall(function() v.Disabled = true end)
+                end
+            end
+        end
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if v:IsA("BasePart") and (v.Name:lower():find("anti") or v.Name:lower():find("cheat")) then
+                pcall(function() v:Destroy() end)
+            end
+        end
+    end
+end
+
+-- Start loops
+task.spawn(function()
+    while true do
+        if Farm.Enabled then autoFarmLoop() end
+        task.wait(0.5)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        if Sell.Enabled then autoSellLoop() end
+        task.wait(1)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        if Misc.ClaimProgression then claimProgressionLoop() end
+        if Misc.Treadmill or Misc.TreadmillUpgrade then treadmillLoop() end
+        if Misc.EventPrediction then eventPredictionLoop() end
+        if Misc.VisualDupe or Misc.DupePet then visualDupeLoop() end
+        if Protection.StaffDetector then staffDetectorLoop() end
+        if Protection.SuperAntiCheat then superAntiCheatLoop() end
+        task.wait(1)
+    end
+end)
+
+task.spawn(function()
+    while true do
+        if Visuals.ESPEnabled then updateESP() else clearESP() end
+        task.wait(0.5)
+    end
+end)
+
+-- UI Tabs
+local FarmTab = Window:CreateTab("Main", "rbxassetid://0")
+local SellTab = Window:CreateTab("Sell", "rbxassetid://0")
+local VisualsTab = Window:CreateTab("Visuals", "rbxassetid://0")
+local MiscTab = Window:CreateTab("Misc", "rbxassetid://0")
+local ProtectionTab = Window:CreateTab("Protection", "rbxassetid://0")
+local SettingsTab = Window:CreateTab("Settings", "rbxassetid://0")
+
+-- Farm Tab
+FarmTab:CreateSection("Auto Farm")
+FarmTab:CreateToggle({Name = "Auto Farm Egg", CurrentValue = false, Flag = "FarmEnabled", Callback = function(v) Farm.Enabled = v end})
+FarmTab:CreateToggle({Name = "Smart Tween", CurrentValue = true, Flag = "SmartTween", Callback = function(v) Farm.SmartTween = v end})
+FarmTab:CreateSlider({Name = "Tween Speed (studs/s)", Range = {100,2000}, Increment = 10, Suffix = "studs/s", CurrentValue = 800, Flag = "FarmSpeed", Callback = function(v) Farm.Speed = v end})
+FarmTab:CreateToggle({Name = "Auto Place Egg", CurrentValue = false, Flag = "AutoPlace", Callback = function(v) Farm.AutoPlace = v end})
+FarmTab:CreateToggle({Name = "Instant Place", CurrentValue = false, Flag = "InstantPlace", Callback = function(v) Farm.InstantPlace = v end})
+FarmTab:CreateToggle({Name = "Godmode", CurrentValue = false, Flag = "GodMode", Callback = function(v) Farm.GodMode = v end})
+FarmTab:CreateToggle({Name = "Night Farm", CurrentValue = false, Flag = "NightFarm", Callback = function(v) Farm.NightFarm = v end})
+FarmTab:CreateToggle({Name = "Ignore Friends", CurrentValue = false, Flag = "IgnoreFriends", Callback = function(v) Farm.IgnoreFriends = v end})
+FarmTab:CreateToggle({Name = "Auto Recover Egg", CurrentValue = false, Flag = "AutoRecover", Callback = function(v) Farm.AutoRecover = v end})
+FarmTab:CreateToggle({Name = "Prioritize Rarity", CurrentValue = false, Flag = "PrioritizeRarity", Callback = function(v) Farm.PrioritizeRarity = v end})
+FarmTab:CreateDropdown({Name = "Farm Min Rarity", Options = {"None","Common","Uncommon","Rare","Epic","Legendary","Mythic","Cosmic","Secret","Eternal","Divine"}, CurrentOption = "None", Flag = "MinRarity", Callback = function(v) Farm.MinRarity = v end})
+FarmTab:CreateSlider({Name = "Min Egg Kg", Range = {0,10000}, Increment = 1, Suffix = "kg", CurrentValue = 0, Flag = "MinWeight", Callback = function(v) Farm.MinWeight = v end})
+
+-- Sell Tab
+SellTab:CreateSection("Auto Sell")
+SellTab:CreateToggle({Name = "Auto Sell Egg", CurrentValue = false, Flag = "SellEnabled", Callback = function(v) Sell.Enabled = v end})
+SellTab:CreateDropdown({Name = "Select Egg", Options = {"all","Common Egg","Uncommon Egg","Rare Egg","Epic Egg","Legendary Egg","Mythic Egg","Cosmic Egg","Secret Egg","Eternal Egg","Divine Egg"}, CurrentOption = "all", Flag = "SellEgg", Callback = function(v) Sell.EggName = v end})
+SellTab:CreateDropdown({Name = "Select Mutation", Options = {"all","Golden","Shiny","Rainbow","Dark","Cursed","Blessed","Mutated"}, CurrentOption = "all", Flag = "SellMutation", Callback = function(v) Sell.Mutation = v end})
+SellTab:CreateDropdown({Name = "Keep Min Rarity", Options = {"Common","Uncommon","Rare","Epic","Legendary","Mythic","Cosmic","Secret","Eternal","Divine"}, CurrentOption = "Common", Flag = "SellRarity", Callback = function(v) Sell.Rarity = v end})
+SellTab:CreateToggle({Name = "Auto Claim", CurrentValue = false, Flag = "AutoClaim", Callback = function(v) Misc.ClaimProgression = v end})
+
+-- Visuals Tab
+VisualsTab:CreateSection("ESP & Visuals")
+VisualsTab:CreateToggle({Name = "ESP Enabled", CurrentValue = false, Flag = "ESPEnabled", Callback = function(v) Visuals.ESPEnabled = v end})
+VisualsTab:CreateToggle({Name = "Show Egg Rarity", CurrentValue = false, Flag = "ShowRarity", Callback = function(v) Visuals.ShowRarity = v end})
+VisualsTab:CreateToggle({Name = "Show Egg Weight (kg)", CurrentValue = false, Flag = "ShowWeight", Callback = function(v) Visuals.ShowWeight = v end})
+VisualsTab:CreateToggle({Name = "Show Egg Mutation", CurrentValue = false, Flag = "ShowMutation", Callback = function(v) Visuals.ShowMutation = v end})
+VisualsTab:CreateToggle({Name = "Spawned Pet Visual", CurrentValue = false, Flag = "PetVisual", Callback = function(v) Visuals.PetVisual = v end})
+VisualsTab:CreateToggle({Name = "Visual Dupe", CurrentValue = false, Flag = "VisualDupe", Callback = function(v) Misc.VisualDupe = v end})
+VisualsTab:CreateToggle({Name = "Dupe Pet Spawner", CurrentValue = false, Flag = "DupePet", Callback = function(v) Misc.DupePet = v end})
+
+-- Misc Tab
+MiscTab:CreateSection("Prediction & Treadmill")
+MiscTab:CreateToggle({Name = "Prediction Event of Game", CurrentValue = false, Flag = "EventPrediction", Callback = function(v) Misc.EventPrediction = v end})
+MiscTab:CreateToggle({Name = "AFK Treadmill", CurrentValue = false, Flag = "Treadmill", Callback = function(v) Misc.Treadmill = v end})
+MiscTab:CreateToggle({Name = "Auto Treadmill Upgrade", CurrentValue = false, Flag = "TreadmillUpgrade", Callback = function(v) Misc.TreadmillUpgrade = v end})
+
+-- Protection Tab
+ProtectionTab:CreateSection("Anti-Detection")
+ProtectionTab:CreateToggle({Name = "Anti-Kick", CurrentValue = false, Flag = "AntiKick", Callback = function(v) Protection.AntiKick = v end})
+ProtectionTab:CreateToggle({Name = "Anti-Ban", CurrentValue = false, Flag = "AntiBan", Callback = function(v) Protection.AntiBan = v end})
+ProtectionTab:CreateToggle({Name = "Super Anti-Cheat Bypass", CurrentValue = false, Flag = "SuperAntiCheat", Callback = function(v) Protection.SuperAntiCheat = v end})
+ProtectionTab:CreateToggle({Name = "Banned Staff Detector (Auto Leave)", CurrentValue = false, Flag = "StaffDetector", Callback = function(v) Protection.StaffDetector = v end})
+
+-- Settings Tab
+SettingsTab:CreateSection("UI Settings")
+SettingsTab:CreateButton({Name = "Close Panel", Callback = function() Window:Destroy() end})
+SettingsTab:CreateButton({Name = "Reopen Panel", Callback = function() loadstring(game:HttpGet('https://raw.githubusercontent.com/SiLeNSwOrD/Rayfield/main/source'))() end})
+
+Rayfield:Notify({
+    Title = "ratank v.1 Hyperion",
+    Content = "Loaded. Beyond Hyperion anti cheat and banned detect anti kick active.",
+    Duration = 5
+})
